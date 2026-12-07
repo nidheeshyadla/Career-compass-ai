@@ -1,0 +1,725 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Hardened Global Primitives ===
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'nidheeshyadla@gmail.com' && request.auth.token.email_verified == true) ||
+        (('role' in request.auth.token) && request.auth.token.role == 'admin' && request.auth.token.email_verified == true) ||
+        (('admin' in request.auth.token) && request.auth.token.admin == true && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidStringList(listVal, maxLen, maxItemLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    function isValidNumberList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || listVal[0] is number);
+    }
+
+    // === Entity Validation Blueprints ===
+    function isValidUserWorkspaceProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'careerProfile', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'careerProfile',
+          'savedOpportunityIds',
+          'completedLessons',
+          'completedDays',
+          'focusTasks',
+          'savedMaterialIds',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.careerProfile is map &&
+        data.careerProfile.keys().hasAll([
+          'displayName',
+          'educationLevel',
+          'degree',
+          'branch',
+          'graduationYear',
+          'skills',
+          'interests',
+          'targetRole',
+          'workType'
+        ]) &&
+        data.careerProfile.keys().hasOnly([
+          'displayName',
+          'educationLevel',
+          'degree',
+          'branch',
+          'specialization',
+          'graduationYear',
+          'skills',
+          'interests',
+          'targetRole',
+          'workType',
+          'preferredLocation',
+          'weeklyHours'
+        ]) &&
+        data.careerProfile.displayName is string && data.careerProfile.displayName.size() <= 100 &&
+        data.careerProfile.educationLevel is string && data.careerProfile.educationLevel.size() <= 100 &&
+        data.careerProfile.degree is string && data.careerProfile.degree.size() <= 100 &&
+        data.careerProfile.branch is string && data.careerProfile.branch.size() <= 120 &&
+        (!('specialization' in data.careerProfile) || (data.careerProfile.specialization is string && data.careerProfile.specialization.size() <= 120)) &&
+        data.careerProfile.graduationYear is string && data.careerProfile.graduationYear.size() <= 24 &&
+        data.careerProfile.targetRole is string && data.careerProfile.targetRole.size() <= 140 &&
+        data.careerProfile.workType is string && data.careerProfile.workType.size() <= 40 &&
+        (!('preferredLocation' in data.careerProfile) || (data.careerProfile.preferredLocation is string && data.careerProfile.preferredLocation.size() <= 120)) &&
+        (!('weeklyHours' in data.careerProfile) || (data.careerProfile.weeklyHours is number && data.careerProfile.weeklyHours >= 1 && data.careerProfile.weeklyHours <= 80)) &&
+        isValidStringList(data.careerProfile.skills, 40, 60) &&
+        isValidStringList(data.careerProfile.interests, 25, 80) &&
+        (!('savedOpportunityIds' in data) || isValidStringList(data.savedOpportunityIds, 100, 128)) &&
+        (!('completedLessons' in data) || isValidStringList(data.completedLessons, 300, 128)) &&
+        (!('completedDays' in data) || isValidNumberList(data.completedDays, 30)) &&
+        (!('focusTasks' in data) || (data.focusTasks is list && data.focusTasks.size() <= 100)) &&
+        (!('savedMaterialIds' in data) || isValidStringList(data.savedMaterialIds, 100, 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAiConversation(data) {
+      return data.keys().hasAll(['uid', 'title', 'messages', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'title', 'messages', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.messages is list && data.messages.size() <= 100 &&
+        (
+          data.messages.size() == 0 ||
+          (
+            data.messages[0] is map &&
+            data.messages[0].keys().hasAll(['id', 'role', 'content', 'createdAt']) &&
+            data.messages[0].keys().hasOnly(['id', 'role', 'content', 'createdAt']) &&
+            data.messages[0].id is string && data.messages[0].id.size() <= 128 &&
+            data.messages[0].role in ['user', 'assistant'] &&
+            data.messages[0].content is string && data.messages[0].content.size() <= 20000 &&
+            data.messages[0].createdAt is string && data.messages[0].createdAt.size() <= 64
+          )
+        ) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentProject(data) {
+      return data.keys().hasAll(['uid', 'title', 'description', 'techStack', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid',
+          'title',
+          'description',
+          'techStack',
+          'status',
+          'branch',
+          'repoUrl',
+          'demoUrl',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 2000 &&
+        isValidStringList(data.techStack, 25, 60) &&
+        data.status in ['Planned', 'In Progress', 'Completed'] &&
+        (!('branch' in data) || (data.branch is string && data.branch.size() <= 100)) &&
+        (!('repoUrl' in data) || (data.repoUrl is string && data.repoUrl.size() <= 300)) &&
+        (!('demoUrl' in data) || (data.demoUrl is string && data.demoUrl.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedRoadmap(data) {
+      return data.keys().hasAll(['uid', 'title', 'targetRole', 'branch', 'roadmapData', 'completedDays', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'title', 'targetRole', 'branch', 'roadmapData', 'completedDays', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.targetRole is string && data.targetRole.size() >= 2 && data.targetRole.size() <= 120 &&
+        data.branch is string && data.branch.size() <= 100 &&
+        data.roadmapData is map &&
+        isValidNumberList(data.completedDays, 30) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceProgress(data) {
+      return data.keys().hasAll(['uid', 'applications', 'testHistory', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid',
+          'applications',
+          'skillGap',
+          'testHistory',
+          'customLearningCategories',
+          'customTopicLinks',
+          'dayWorkflows',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.applications is map &&
+        (!('skillGap' in data) || data.skillGap == null || data.skillGap is map) &&
+        data.testHistory is list && data.testHistory.size() <= 100 &&
+        (!('customLearningCategories' in data) || (data.customLearningCategories is list && data.customLearningCategories.size() <= 20)) &&
+        (!('customTopicLinks' in data) || data.customTopicLinks is map) &&
+        (!('dayWorkflows' in data) || data.dayWorkflows is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll(['uid', 'type', 'title', 'detail', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'type', 'title', 'detail', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.uid == request.auth.uid &&
+        data.type in ['auth', 'profile', 'query', 'project', 'roadmap', 'test', 'lesson', 'opportunity'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.detail is string && data.detail.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    // === User Account & Personal Workspace Root ===
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspaceProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspaceProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'careerProfile', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['savedOpportunityIds', 'completedLessons', 'completedDays', 'focusTasks', 'savedMaterialIds', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'careerProfile', 'savedOpportunityIds', 'completedLessons', 'completedDays', 'focusTasks', 'savedMaterialIds', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // AI Query Solver Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(conversationId) &&
+          isOwner(userId) &&
+          isValidAiConversation(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(conversationId) &&
+          isOwner(userId) &&
+          isValidAiConversation(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+      }
+
+      // Personal Student Projects
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(projectId) &&
+          isOwner(userId) &&
+          isValidStudentProject(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(projectId) &&
+          isOwner(userId) &&
+          isValidStudentProject(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'techStack', 'status', 'branch', 'repoUrl', 'demoUrl', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+      }
+
+      // Saved 30-Day Roadmaps
+      match /roadmaps/{roadmapId} {
+        allow get: if isValidId(userId) && isValidId(roadmapId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(roadmapId) &&
+          isOwner(userId) &&
+          isValidSavedRoadmap(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(roadmapId) &&
+          isOwner(userId) &&
+          isValidSavedRoadmap(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedDays', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'targetRole', 'branch', 'roadmapData', 'completedDays', 'isActive', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(roadmapId) && isOwner(userId);
+      }
+
+      // Extended Learning Progress & Test History
+      match /workspace/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) &&
+          docId == 'progress' &&
+          isOwner(userId) &&
+          isValidWorkspaceProgress(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          docId == 'progress' &&
+          isOwner(userId) &&
+          isValidWorkspaceProgress(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'applications',
+            'skillGap',
+            'testHistory',
+            'customLearningCategories',
+            'customTopicLinks',
+            'dayWorkflows',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+
+      // Recent Activity Feed
+      match /activities/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(activityId) &&
+          isOwner(userId) &&
+          isValidActivityEvent(incoming()) &&
+          incoming().uid == userId &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+      }
+
+      // Personal Workspace Notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(notificationId) &&
+          (
+            isOwner(userId) ||
+            (isAdmin() && incoming().category == 'pdf_available')
+          ) &&
+          incoming().keys().hasAll(['uid', 'category', 'title', 'message', 'read', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['uid', 'category', 'title', 'message', 'read', 'targetPage', 'createdAt', 'updatedAt']) &&
+          incoming().uid == userId &&
+          incoming().category in ['opportunity', 'internship', 'pdf_available', 'learning_reminder', 'roadmap_update', 'account'] &&
+          incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140 &&
+          incoming().message is string && incoming().message.size() <= 400 &&
+          incoming().read is bool &&
+          (!('targetPage' in incoming()) || (incoming().targetPage is string && incoming().targetPage.size() <= 60)) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(notificationId) &&
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().read is bool &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+
+      // Legacy Student-Scoped Requests for Course PDFs
+      match /pdfRequests/{requestId} {
+        allow get: if isValidId(userId) && isValidId(requestId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && ((isOwner(userId) && existing().uid == request.auth.uid) || isAdmin());
+        allow create: if isValidId(userId) &&
+          isValidId(requestId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['uid', 'branch', 'courseName', 'subjectName', 'semester', 'materialType', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['uid', 'branch', 'courseName', 'subjectName', 'semester', 'materialType', 'description', 'status', 'fulfilledPdfId', 'fulfilledPdfTitle', 'createdAt', 'updatedAt']) &&
+          incoming().uid == userId &&
+          incoming().branch is string && incoming().branch.size() >= 1 && incoming().branch.size() <= 120 &&
+          incoming().courseName is string && incoming().courseName.size() >= 1 && incoming().courseName.size() <= 140 &&
+          incoming().subjectName is string && incoming().subjectName.size() >= 1 && incoming().subjectName.size() <= 140 &&
+          incoming().semester is string && incoming().semester.size() >= 1 && incoming().semester.size() <= 40 &&
+          incoming().materialType is string && incoming().materialType.size() >= 1 && incoming().materialType.size() <= 80 &&
+          (!('description' in incoming()) || (incoming().description is string && incoming().description.size() <= 1000)) &&
+          incoming().status == 'Requested' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(requestId) &&
+          isAdmin() &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().status in ['Requested', 'Under Review', 'Available'] &&
+          (!('fulfilledPdfId' in incoming()) || (incoming().fulfilledPdfId is string && incoming().fulfilledPdfId.size() <= 128)) &&
+          (!('fulfilledPdfTitle' in incoming()) || (incoming().fulfilledPdfTitle is string && incoming().fulfilledPdfTitle.size() <= 160)) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'fulfilledPdfId', 'fulfilledPdfTitle', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(requestId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // === Validation Blueprints for PDF Library & Admin Collections ===
+    function isValidAdminAccount(data, adminUid) {
+      return data.keys().hasAll(['uid', 'grantedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'grantedByUid', 'createdAt']) &&
+        data.uid is string && data.uid == adminUid &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('role' in data) || data.role == 'admin') &&
+        data.grantedByUid is string && data.grantedByUid == request.auth.uid &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPdfBranch(data) {
+      return data.keys().hasAll(['name', 'shortLabel', 'description', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'shortLabel', 'description', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.shortLabel is string && data.shortLabel.size() >= 2 && data.shortLabel.size() <= 30 &&
+        data.description is string && data.description.size() <= 240 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPdfSubject(data) {
+      return data.keys().hasAll(['name', 'branch', 'semester', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'code', 'branch', 'semester', 'regulation', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        (!('code' in data) || (data.code is string && data.code.size() <= 30)) &&
+        data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120 &&
+        data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+        (!('regulation' in data) || (data.regulation is string && data.regulation.size() <= 40)) &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPdfSemester(data) {
+      return data.keys().hasAll(['name', 'academicYear', 'order', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'academicYear', 'order', 'createdByUid', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 40 &&
+        data.academicYear is string && data.academicYear.size() >= 2 && data.academicYear.size() <= 40 &&
+        data.order is number && data.order >= 1 && data.order <= 20 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoursePdf(data) {
+      return data.keys().hasAll([
+          'uploaderUid',
+          'uploaderName',
+          'title',
+          'description',
+          'branch',
+          'subject',
+          'semester',
+          'academicYear',
+          'moduleUnit',
+          'courseCategory',
+          'materialType',
+          'fileName',
+          'storagePath',
+          'downloadUrl',
+          'sizeBytes',
+          'isAvailable',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uploaderUid',
+          'uploaderName',
+          'title',
+          'description',
+          'branch',
+          'subject',
+          'semester',
+          'academicYear',
+          'regulation',
+          'moduleUnit',
+          'courseCategory',
+          'materialType',
+          'fileName',
+          'storagePath',
+          'downloadUrl',
+          'sizeBytes',
+          'isAvailable',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uploaderUid is string && data.uploaderUid.size() >= 1 && data.uploaderUid.size() <= 128 &&
+        data.uploaderName is string && data.uploaderName.size() <= 100 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+        data.academicYear is string && data.academicYear.size() <= 40 &&
+        (!('regulation' in data) || (data.regulation is string && data.regulation.size() <= 40)) &&
+        data.moduleUnit is string && data.moduleUnit.size() <= 80 &&
+        data.courseCategory is string && data.courseCategory.size() <= 80 &&
+        data.materialType is string && data.materialType.size() >= 1 && data.materialType.size() <= 80 &&
+        data.fileName is string && data.fileName.size() >= 4 && data.fileName.size() <= 200 &&
+        data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 350 &&
+        data.downloadUrl is string && data.downloadUrl.matches('^https://.*') && data.downloadUrl.size() <= 800 &&
+        data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 26214400 &&
+        data.isAvailable is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalPdfRequest(data) {
+      return data.keys().hasAll(['uid', 'branch', 'courseName', 'subjectName', 'semester', 'materialType', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid',
+          'studentName',
+          'branch',
+          'regulation',
+          'academicYear',
+          'courseName',
+          'subjectName',
+          'semester',
+          'moduleUnit',
+          'materialType',
+          'description',
+          'status',
+          'adminNote',
+          'fulfilledPdfId',
+          'fulfilledPdfTitle',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 100)) &&
+        data.branch is string && data.branch.size() >= 1 && data.branch.size() <= 120 &&
+        (!('regulation' in data) || (data.regulation is string && data.regulation.size() <= 40)) &&
+        (!('academicYear' in data) || (data.academicYear is string && data.academicYear.size() <= 40)) &&
+        data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 140 &&
+        data.subjectName is string && data.subjectName.size() >= 1 && data.subjectName.size() <= 140 &&
+        data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+        (!('moduleUnit' in data) || (data.moduleUnit is string && data.moduleUnit.size() <= 80)) &&
+        data.materialType is string && data.materialType.size() >= 1 && data.materialType.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.status in ['Requested', 'Under Review', 'Available'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400)) &&
+        (!('fulfilledPdfId' in data) || (data.fulfilledPdfId is string && data.fulfilledPdfId.size() <= 128)) &&
+        (!('fulfilledPdfTitle' in data) || (data.fulfilledPdfTitle is string && data.fulfilledPdfTitle.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Course PDF Library Administrators
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isValidId(adminUid) &&
+        isAdmin() &&
+        isValidAdminAccount(incoming(), adminUid) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // Admin-Managed Engineering Branches for Course PDF Library
+    match /pdfBranches/{branchId} {
+      allow get: if isValidId(branchId) && isSignedIn() && (existing().isActive == true || isAdmin());
+      allow list: if isSignedIn() && (existing().isActive == true || isAdmin());
+      allow create: if isValidId(branchId) &&
+        isAdmin() &&
+        isValidPdfBranch(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(branchId) &&
+        isAdmin() &&
+        isValidPdfBranch(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortLabel', 'description', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(branchId) && isAdmin();
+    }
+
+    // Admin-Managed Subjects for Course PDF Library
+    match /pdfSubjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isSignedIn() && (existing().isActive == true || isAdmin());
+      allow list: if isSignedIn() && (existing().isActive == true || isAdmin());
+      allow create: if isValidId(subjectId) &&
+        isAdmin() &&
+        isValidPdfSubject(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(subjectId) &&
+        isAdmin() &&
+        isValidPdfSubject(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'branch', 'semester', 'regulation', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(subjectId) && isAdmin();
+    }
+
+    // Admin-Managed Semesters for Course PDF Library
+    match /pdfSemesters/{semesterId} {
+      allow get: if isValidId(semesterId) && isSignedIn() && (existing().isActive == true || isAdmin());
+      allow list: if isSignedIn() && (existing().isActive == true || isAdmin());
+      allow create: if isValidId(semesterId) &&
+        isAdmin() &&
+        isValidPdfSemester(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(semesterId) &&
+        isAdmin() &&
+        isValidPdfSemester(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'academicYear', 'order', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(semesterId) && isAdmin();
+    }
+
+    // Student Course PDF Requests (Students create/read/delete own; Admins review & fulfill)
+    match /pdfRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isValidId(requestId) &&
+        isSignedIn() &&
+        isValidGlobalPdfRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'Requested' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidGlobalPdfRequest(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'adminNote',
+          'fulfilledPdfId',
+          'fulfilledPdfTitle',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Course PDF Library (Uploaded to Firebase Storage; Admins upload/edit/publish/unpublish/delete; Students read published only)
+    match /coursePdfs/{pdfId} {
+      allow get: if isValidId(pdfId) &&
+        isSignedIn() &&
+        ((existing().isAvailable == true && existing().downloadUrl.matches('^https://.*') && existing().sizeBytes > 0) || isAdmin());
+      allow list: if isSignedIn() &&
+        (existing().isAvailable == true || isAdmin());
+      allow create: if isValidId(pdfId) &&
+        isAdmin() &&
+        isValidCoursePdf(incoming()) &&
+        incoming().uploaderUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(pdfId) &&
+        isAdmin() &&
+        isValidCoursePdf(incoming()) &&
+        incoming().uploaderUid == existing().uploaderUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'description',
+          'branch',
+          'subject',
+          'semester',
+          'academicYear',
+          'regulation',
+          'moduleUnit',
+          'courseCategory',
+          'materialType',
+          'fileName',
+          'storagePath',
+          'downloadUrl',
+          'sizeBytes',
+          'isAvailable',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(pdfId) && isAdmin();
+    }
+  }
+}

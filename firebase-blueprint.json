@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "UserWorkspaceProfile": {
+      "title": "UserWorkspaceProfile",
+      "description": "Private student account profile, career preferences, and core counters isolated per Firebase user UID (never stores passwords).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID owning this profile" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "careerProfile": { "type": "object", "description": "Student education, branch, specialization, skills, interests, targetRole, workType" },
+        "savedOpportunityIds": { "type": "array", "description": "Bounded list of bookmarked opportunity IDs" },
+        "completedLessons": { "type": "array", "description": "Bounded list of watched lesson IDs" },
+        "completedDays": { "type": "array", "description": "Bounded list of completed roadmap day numbers (1-30)" },
+        "focusTasks": { "type": "array", "description": "Bounded list of active focus tasks" },
+        "savedMaterialIds": { "type": "array", "description": "Bounded list of saved Course PDF IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "careerProfile", "createdAt", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "Persisted AI Query Solver multi-turn conversation owned by a student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "messages": { "type": "array", "description": "Ordered user and assistant messages (bounded)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "messages", "createdAt", "updatedAt"]
+    },
+    "StudentProject": {
+      "title": "StudentProject",
+      "description": "Personal portfolio project created and tracked by a student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "techStack": { "type": "array" },
+        "status": { "type": "string", "enum": ["Planned", "In Progress", "Completed"] },
+        "branch": { "type": "string", "maxLength": 100 },
+        "repoUrl": { "type": "string", "maxLength": 300 },
+        "demoUrl": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "description", "techStack", "status", "createdAt", "updatedAt"]
+    },
+    "SavedRoadmap": {
+      "title": "SavedRoadmap",
+      "description": "Saved 30-day Career Roadmap snapshot owned by a student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "targetRole": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "branch": { "type": "string", "maxLength": 100 },
+        "roadmapData": { "type": "object" },
+        "completedDays": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "targetRole", "branch", "roadmapData", "completedDays", "isActive", "createdAt", "updatedAt"]
+    },
+    "WorkspaceProgress": {
+      "title": "WorkspaceProgress",
+      "description": "Student learning progress, practice test history, application tracker, and skill-gap state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "applications": { "type": "object" },
+        "skillGap": { "type": "object" },
+        "testHistory": { "type": "array" },
+        "customLearningCategories": { "type": "array" },
+        "customTopicLinks": { "type": "object" },
+        "dayWorkflows": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "applications", "testHistory", "createdAt", "updatedAt"]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Real student workspace activity entry for Recent Activity feed.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "type": { "type": "string", "enum": ["auth", "profile", "query", "project", "roadmap", "test", "lesson", "opportunity"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "detail": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "detail", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real user-scoped workspace notification triggered by genuine actions or fulfillment events.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "category": { "type": "string", "enum": ["opportunity", "internship", "pdf_available", "learning_reminder", "roadmap_update", "account"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "targetPage": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "category", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "CoursePdfResource": {
+      "title": "CoursePdfResource",
+      "description": "Uploaded Course PDF study material stored in Firebase Storage with verified metadata in Firestore.",
+      "type": "object",
+      "properties": {
+        "uploaderUid": { "type": "string" },
+        "uploaderName": { "type": "string", "maxLength": 100 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "regulation": { "type": "string", "maxLength": 40 },
+        "moduleUnit": { "type": "string", "maxLength": 80 },
+        "courseCategory": { "type": "string", "maxLength": 80 },
+        "materialType": { "type": "string", "maxLength": 80 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "storagePath": { "type": "string", "maxLength": 350 },
+        "downloadUrl": { "type": "string", "maxLength": 800 },
+        "sizeBytes": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploaderUid", "title", "description", "branch", "subject", "semester", "materialType", "fileName", "storagePath", "downloadUrl", "sizeBytes", "isAvailable", "createdAt", "updatedAt"]
+    },
+    "CoursePdfRequest": {
+      "title": "CoursePdfRequest",
+      "description": "Legacy user-scoped request for a specific Course PDF material.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "branch": { "type": "string", "maxLength": 120 },
+        "courseName": { "type": "string", "maxLength": 140 },
+        "subjectName": { "type": "string", "maxLength": 140 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "materialType": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Requested", "Under Review", "Available"] },
+        "fulfilledPdfId": { "type": "string", "maxLength": 128 },
+        "fulfilledPdfTitle": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "branch", "courseName", "subjectName", "semester", "materialType", "status", "createdAt", "updatedAt"]
+    },
+    "GlobalPdfRequest": {
+      "title": "GlobalPdfRequest",
+      "description": "Student request for missing course PDFs visible to the requesting student and administrators for review and fulfillment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "studentName": { "type": "string", "maxLength": 100 },
+        "branch": { "type": "string", "maxLength": 120 },
+        "regulation": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "courseName": { "type": "string", "maxLength": 140 },
+        "subjectName": { "type": "string", "maxLength": 140 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "moduleUnit": { "type": "string", "maxLength": 80 },
+        "materialType": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Requested", "Under Review", "Available"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "fulfilledPdfId": { "type": "string", "maxLength": 128 },
+        "fulfilledPdfTitle": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "branch", "courseName", "subjectName", "semester", "materialType", "status", "createdAt", "updatedAt"]
+    },
+    "PdfBranch": {
+      "title": "PdfBranch",
+      "description": "Administrator-managed additional engineering branch for the Course PDF Library.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shortLabel": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "description": { "type": "string", "maxLength": 240 },
+        "createdByUid": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortLabel", "description", "createdByUid", "isActive", "createdAt", "updatedAt"]
+    },
+    "PdfSubject": {
+      "title": "PdfSubject",
+      "description": "Administrator-managed academic subject catalog entry per branch and semester.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 30 },
+        "branch": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "semester": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "regulation": { "type": "string", "maxLength": 40 },
+        "createdByUid": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "branch", "semester", "createdByUid", "isActive", "createdAt", "updatedAt"]
+    },
+    "PdfSemester": {
+      "title": "PdfSemester",
+      "description": "Administrator-managed semester catalog entry for Course PDF filtering and uploads.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "academicYear": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "order": { "type": "number" },
+        "createdByUid": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "academicYear", "order", "createdByUid", "isActive", "createdAt", "updatedAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Authorized Course PDF Library administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceProfile" },
+      "description": "Strictly owner-isolated student profile & quick workspace lists."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "AI Query Solver multi-turn conversations isolated per student."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/StudentProject" },
+      "description": "Student personal projects isolated per student."
+    },
+    "/users/{userId}/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/SavedRoadmap" },
+      "description": "Saved 30-day roadmaps isolated per student."
+    },
+    "/users/{userId}/workspace/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceProgress" },
+      "description": "Student learning progress, practice tests, and skill gap snapshot."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Student workspace activity timeline entries."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Student personal workspace notifications."
+    },
+    "/users/{userId}/pdfRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CoursePdfRequest" },
+      "description": "Legacy student-scoped requests for Course PDF study materials."
+    },
+    "/pdfRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/GlobalPdfRequest" },
+      "description": "Student Course PDF requests managed and fulfilled by authorized administrators."
+    },
+    "/pdfBranches/{branchId}": {
+      "schema": { "$ref": "#/entities/PdfBranch" },
+      "description": "Administrator-managed engineering branches for the Course PDF Library."
+    },
+    "/pdfSubjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/PdfSubject" },
+      "description": "Administrator-managed subjects per branch and semester for the Course PDF Library."
+    },
+    "/pdfSemesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/PdfSemester" },
+      "description": "Administrator-managed semester definitions for the Course PDF Library."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminAccount" },
+      "description": "Authorized administrator accounts for Course PDF Library management."
+    },
+    "/coursePdfs/{pdfId}": {
+      "schema": { "$ref": "#/entities/CoursePdfResource" },
+      "description": "Course PDF study materials uploaded to Firebase Storage (students read only published items)."
+    }
+  }
+}

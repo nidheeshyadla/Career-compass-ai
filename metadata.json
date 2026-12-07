@@ -1,0 +1,6 @@
+{
+  "name": "CareerCompass AI",
+  "description": "CareerCompass AI – From Student to Career-Ready. Discover opportunities, analyze skill gaps, and follow personalized 30-day career roadmaps powered by Gemini AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

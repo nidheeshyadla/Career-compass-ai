@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isAuthorizedPdfAdmin() {
+      return request.auth != null &&
+        request.auth.token.email_verified == true && (
+          request.auth.token.email == 'nidheeshyadla@gmail.com' ||
+          request.auth.token.role == 'admin' ||
+          request.auth.token.admin == true
+        );
+    }
+
+    // Course PDF Library files uploaded at course_pdfs/{userId}/{fileName}
+    // Only authenticated verified administrators may upload, replace, or delete Course PDFs;
+    // any signed-in user (student or admin) may read/download published PDFs.
+    match /course_pdfs/{userId}/{fileName} {
+      allow read: if request.auth != null;
+      allow create, update: if isAuthorizedPdfAdmin() &&
+        request.auth.uid == userId &&
+        fileName.size() >= 5 &&
+        fileName.size() <= 220 &&
+        fileName.matches('.*\\.pdf$') &&
+        request.resource.size > 0 &&
+        request.resource.size <= 25 * 1024 * 1024 &&
+        request.resource.contentType == 'application/pdf';
+      allow delete: if isAuthorizedPdfAdmin() &&
+        request.auth.uid == userId;
+    }
+  }
+}
